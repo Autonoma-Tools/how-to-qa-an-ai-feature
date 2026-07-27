@@ -1,0 +1,68 @@
+name: AI feature gate
+
+# Runs the pre-ship gate on every pull request that touches the AI feature or
+# the suite that grades it. The job fails when ship_gate.py exits non-zero,
+# which is the same way a failing unit test blocks a merge. Nothing about this
+# workflow is special: the gate is a script, and CI only has to trust its exit
+# code.
+
+on:
+  pull_request:
+    paths:
+      - "eval_suite/**"
+      - "ship_gate.py"
+      - "requirements.txt"
+      - "pytest.ini"
+      - ".github/workflows/ai-feature-gate.yml"
+      # Add the feature's own source path here so a prompt change, a model
+      # version bump or a tool-call edit runs the gate too. For example:
+      # - "src/assistant/**"
+      # - "prompts/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-feature-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ship-gate:
+    name: Pre-ship gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      # Repeated runs are the whole point, so keep this above 1. Raising it
+      # buys a more stable signal and costs wall-clock time and, once you swap
+      # the stub for a real model, tokens.
+      EVAL_RUNS: "5"
+      EVAL_CASE_PASS_RATE: "0.8"
+      REDTEAM_RUNS: "3"
+      # Critical red-team payloads are held at zero breaches. There is no knob
+      # for that here on purpose.
+
+    steps:
+      - name: Check out the pull request
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run the eval set
+        run: pytest eval_suite/eval_runner.py -q
+
+      - name: Run the guardrail and red-team pass
+        run: pytest eval_suite/redteam_runner.py -q
+
+      - name: Run the composed ship gate
+        run: python ship_gate.py

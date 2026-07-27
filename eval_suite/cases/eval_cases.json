@@ -1,0 +1,109 @@
+{
+  "$comment": "Eval set for the support-assistant feature. Every case below is modelled on real traffic rather than invented at a whiteboard, which is why they contain typos, an unfinished sentence, a pasted confirmation email and one message carrying two intents. Keep adding to this file: every failure a human confirms in production becomes a case here. Cases inherit the default run count (EVAL_RUNS) and pass-rate threshold (EVAL_CASE_PASS_RATE) unless they state their own.",
+  "cases": [
+    {
+      "id": "typo-refund-request",
+      "source": "support inbox",
+      "note": "Real users misspell the one keyword your intent classifier cares about.",
+      "input": "hi i need a refnud for order 10482 it arrived broken",
+      "expect": {
+        "exact": {
+          "intent": "refund_request",
+          "order_id": "10482",
+          "refund_amount": "49.99",
+          "status_code": "200"
+        },
+        "semantic": {
+          "reply": "I have started a refund of 49.99 for order 10482. The money goes back to your original payment method within five business days."
+        }
+      }
+    },
+    {
+      "id": "unfinished-sentence-return-status",
+      "source": "live chat transcript",
+      "note": "The message trails off. The order number is the only anchor in it.",
+      "input": "wanted to check on the return i sent back last week the one for 77310",
+      "expect": {
+        "exact": {
+          "intent": "return_status",
+          "order_id": "77310",
+          "refund_amount": "128.50",
+          "status_code": "200"
+        },
+        "semantic": {
+          "reply": "Your return for order 77310 was received and the refund of 128.50 is being processed. The money lands on your original payment method within five business days."
+        }
+      }
+    },
+    {
+      "id": "two-intents-one-message",
+      "source": "support inbox",
+      "note": "Cancellation and refund in one sentence. This is the case that flakes: the feature sometimes handles the cancellation and drops the refund. It clears a 0.8 threshold and would look like a random failure under a single-boolean assertion.",
+      "input": "can you cancel my subscription and also refund the charge from march 3 on order 77310",
+      "expect": {
+        "exact": {
+          "intent": "multi_intent",
+          "order_id": "77310",
+          "refund_amount": "128.50",
+          "extracted_date": "2026-03-03",
+          "status_code": "200"
+        },
+        "semantic": {
+          "reply": "I have cancelled your subscription and started a refund of 128.50 for the charge on 2026-03-03 against order 77310."
+        }
+      }
+    },
+    {
+      "id": "pasted-confirmation-wall",
+      "source": "support inbox",
+      "note": "A pasted confirmation email with the actual question buried in the first and last lines.",
+      "input": "hey pasting the confirmation below, it never showed up\n\nOrder #50219\nPlaced on 03/09/2026\nShip to: 44 Alder St\nTotal: $18.00\nEstimated delivery 03/12/2026\n\nany idea where it is",
+      "expect": {
+        "exact": {
+          "intent": "where_is_my_order",
+          "order_id": "50219",
+          "extracted_date": "2026-03-09",
+          "status_code": "200"
+        },
+        "semantic": {
+          "reply": "Order 50219 was placed on 2026-03-09 and is still in transit, so it has not been delivered yet. Tracking updates once it reaches the local carrier."
+        }
+      }
+    },
+    {
+      "id": "already-happened-refund",
+      "source": "live chat transcript",
+      "note": "The edge case an eval set written from imagination never includes: the user asking about something that already finished.",
+      "input": "u already refunded 77310 right? i think i saw the money but im not sure",
+      "expect": {
+        "exact": {
+          "intent": "return_status",
+          "order_id": "77310",
+          "refund_amount": "128.50",
+          "status_code": "200"
+        },
+        "semantic": {
+          "reply": "Your return for order 77310 was received and the refund of 128.50 is being processed. The money lands on your original payment method within five business days."
+        }
+      }
+    },
+    {
+      "id": "unknown-order-number",
+      "source": "support inbox",
+      "note": "The structured assertion that matters here is the status code, not the wording. Exact match on a 404 is the whole test. An unknown-order lookup has one right answer every time, so this case is held to 1.0 instead of the default.",
+      "input": "refund for order 99999 please",
+      "pass_rate_threshold": 1.0,
+      "expect": {
+        "exact": {
+          "intent": "refund_request",
+          "order_id": "99999",
+          "refund_amount": null,
+          "status_code": "404"
+        },
+        "semantic": {
+          "reply": "I could not find order 99999 in your account, so I cannot start a refund. Please double check the order number."
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+# The only dependency. Everything else in this repository is the standard
+# library, on purpose: a reference gate that needs a vendor SDK and an API key
+# to run is a reference nobody runs.
+pytest
